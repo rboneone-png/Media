@@ -17,20 +17,22 @@ android {
         versionName = (project.findProperty("versionName") as String?) ?: "1.0.0"
     }
 
-    // 正式簽章：設定環境變數 KEYSTORE_FILE / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD；未設定時改用 debug 金鑰簽（可安裝但非正式簽章）
-    val releaseKeystore = System.getenv("KEYSTORE_FILE")?.takeIf { File(it).exists() }
+    // 簽章：設定環境變數 KEYSTORE_FILE / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD 時，
+    // debug 與 release 都用同一把金鑰，手機才能直接覆蓋更新；未設定時用預設 debug 金鑰（每台機器不同，無法覆蓋更新）。
+    val envKeystore = System.getenv("KEYSTORE_FILE")?.takeIf { File(it).exists() }
     signingConfigs {
-        if (releaseKeystore != null) create("release") {
-            storeFile = File(releaseKeystore)
+        if (envKeystore != null) create("app") {
+            storeFile = File(envKeystore)
             storePassword = System.getenv("KEYSTORE_PASSWORD")
             keyAlias = System.getenv("KEY_ALIAS")
             keyPassword = System.getenv("KEY_PASSWORD")
         }
     }
     buildTypes {
+        debug { signingConfigs.findByName("app")?.let { signingConfig = it } }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("app") ?: signingConfigs.getByName("debug")
         }
     }
     buildFeatures { compose = true }
