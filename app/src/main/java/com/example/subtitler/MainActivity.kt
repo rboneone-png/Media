@@ -46,7 +46,8 @@ fun App() {
     var exportProgress by remember { mutableIntStateOf(-2) } // -2 = 未匯出
     val exporter = remember { Exporter(ctx) }
     val asr = remember { Asr(ctx) }
-    var style by remember { mutableStateOf(SubtitleStyle()) }
+    var style by remember { mutableStateOf(loadSubtitleStyle(ctx)) }
+    LaunchedEffect(style) { style.save(ctx) }
     var showStyle by remember { mutableStateOf(false) }
     val pickFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {

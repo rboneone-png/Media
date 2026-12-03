@@ -32,3 +32,34 @@ data class SubtitleStyle(
     fun composeFamily(): FontFamily =
         customFontPath?.let { runCatching { FontFamily(Font(File(it))) }.getOrNull() } ?: font.compose
 }
+
+private const val PREFS = "subtitle_style"
+
+fun SubtitleStyle.save(context: android.content.Context) {
+    context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
+        .putFloat("sizeFrac", sizeFrac)
+        .putString("font", font.name)
+        .putString("customFontPath", customFontPath)
+        .putBoolean("bold", bold)
+        .putInt("textColor", textColor)
+        .putInt("bgColor", bgColor)
+        .putFloat("bgAlpha", bgAlpha)
+        .putBoolean("outline", outline)
+        .apply()
+}
+
+fun loadSubtitleStyle(context: android.content.Context): SubtitleStyle {
+    val p = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+    val d = SubtitleStyle()
+    val fontPath = p.getString("customFontPath", null)?.takeIf { File(it).exists() }
+    return SubtitleStyle(
+        sizeFrac = p.getFloat("sizeFrac", d.sizeFrac),
+        font = SubFont.entries.firstOrNull { it.name == p.getString("font", null) } ?: d.font,
+        customFontPath = fontPath,
+        bold = p.getBoolean("bold", d.bold),
+        textColor = p.getInt("textColor", d.textColor),
+        bgColor = p.getInt("bgColor", d.bgColor),
+        bgAlpha = p.getFloat("bgAlpha", d.bgAlpha),
+        outline = p.getBoolean("outline", d.outline),
+    )
+}
