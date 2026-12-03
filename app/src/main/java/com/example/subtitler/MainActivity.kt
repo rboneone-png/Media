@@ -25,6 +25,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @UnstableApi
 class MainActivity : ComponentActivity() {
@@ -44,6 +45,11 @@ fun App() {
     var posMs by remember { mutableLongStateOf(0L) }
     var exportProgress by remember { mutableIntStateOf(-2) } // -2 = 未匯出
     val exporter = remember { Exporter(ctx) }
+    val asr = remember { Asr(ctx) }
+    val scope = rememberCoroutineScope()
+    var lang by remember { mutableStateOf(AsrLang.ZH) }
+    var asrStatus by remember { mutableStateOf<String?>(null) }
+    var asrProgress by remember { mutableIntStateOf(0) }
 
     val player = remember { ExoPlayer.Builder(ctx).build() }
     DisposableEffect(Unit) { onDispose { player.release(); exporter.cancel() } }
@@ -75,6 +81,28 @@ fun App() {
                 player.pause()
                 editing = Subtitle(System.nanoTime(), posMs, posMs + 2000, "")
             }) { Text("在此新增字幕") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(enabled = videoUri != null && asrStatus == null, onClick = {
+                player.pause()
+                asrStatus = "準備中…"; asrProgress = 0
+                scope.launch {
+                    runCatching { asr.transcribe(videoUri!!, lang, { asrStatus = it }, { asrProgress = it }) }
+                        .onSuccess {
+                            subs.addAll(it)
+                            Toast.makeText(ctx, if (it.isEmpty()) "沒有辨識到語音" else "已產生 ${it.size} 句字幕", Toast.LENGTH_SHORT).show()
+                        }
+                        .onFailure { Toast.makeText(ctx, "辨識失敗：${it.message}", Toast.LENGTH_LONG).show() }
+                    asrStatus = null
+                }
+            }) { Text("自動產生字幕") }
+            AsrLang.entries.forEach { l ->
+                FilterChip(selected = lang == l, onClick = { lang = l }, label = { Text(l.label) }, enabled = asrStatus == null)
+            }
+        }
+        asrStatus?.let {
+            Text("$it $asrProgress%", style = MaterialTheme.typography.labelMedium)
+            LinearProgressIndicator(progress = { asrProgress / 100f }, modifier = Modifier.fillMaxWidth())
         }
         Text("目前位置 ${formatTime(posMs)}", style = MaterialTheme.typography.labelMedium)
 
