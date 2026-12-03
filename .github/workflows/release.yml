@@ -5,8 +5,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "版本號，例如 1.0.1（會自動建立標籤 v1.0.1）"
-        required: true
+        description: "版本號，例如 1.2.0；留空則自動把最新版本的修訂號 +1"
+        required: false
 permissions:
   contents: write
 jobs:
@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: 決定版本與標籤
         id: v
         env:
@@ -21,6 +23,10 @@ jobs:
         run: |
           if [ -n "$INPUT_VERSION" ]; then
             V="${INPUT_VERSION#[vV]}"; TAG="v$V"
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            LAST=$(git tag -l 'v[0-9]*' --sort=-v:refname | head -1)
+            LAST="${LAST#v}"; LAST="${LAST:-1.0.0}"
+            V="${LAST%.*}.$(( ${LAST##*.} + 1 ))"; TAG="v$V"
           else
             TAG="$GITHUB_REF_NAME"; V="${TAG#[vV]}"
           fi
@@ -45,7 +51,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           VERSION="${{ steps.v.outputs.version }}"
-          gradle assembleRelease --no-daemon -PversionName="$VERSION" -PversionCode="$GITHUB_RUN_NUMBER"
+          gradle assembleRelease --no-daemon -PversionName="$VERSION" -PversionCode="$(( $(date +%s) / 60 ))"
           mv app/build/outputs/apk/release/*.apk "Subtitler-$VERSION.apk"
       - uses: softprops/action-gh-release@v2
         with:

@@ -1,5 +1,6 @@
 package com.example.subtitler
 
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
@@ -104,14 +106,17 @@ fun App() {
         onClose = { showStyle = false },
     )
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val playerBox: @Composable (Modifier) -> Unit = { mod ->
+        BoxWithConstraints(mod) {
             AndroidView(factory = { PlayerView(it).apply { this.player = player } }, modifier = Modifier.fillMaxSize())
             if (current != null) SubtitleText(
                 current.text, style, refHeight = maxHeight,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp, start = 16.dp, end = 16.dp),
             )
         }
+    }
+    val controls: @Composable ColumnScope.() -> Unit = {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }) { Text("選擇影片") }
             Button(enabled = videoUri != null, onClick = {
@@ -175,6 +180,20 @@ fun App() {
                 OutlinedButton(enabled = subs.isNotEmpty(), onClick = { saveSrt.launch("subtitles.srt") }) { Text("匯出 SRT") }
             }
         }
+    }
+
+    if (landscape) Row(
+        Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        playerBox(Modifier.weight(1f).fillMaxHeight())
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp), content = controls)
+    } else Column(
+        Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+        controls()
     }
 
     editing?.let { s ->
