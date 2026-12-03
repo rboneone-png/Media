@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @UnstableApi
 @Composable
 fun App() {
@@ -146,7 +147,7 @@ fun App() {
 
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(subs.sortedBy { it.startMs }, key = { it.id }) { s ->
-                Card(Modifier.fillMaxWidth(), onClick = { player.seekTo(s.startMs); editing = s }) {
+                Card(onClick = { player.seekTo(s.startMs); editing = s }, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("${formatTime(s.startMs)} → ${formatTime(s.endMs)}", style = MaterialTheme.typography.labelSmall)

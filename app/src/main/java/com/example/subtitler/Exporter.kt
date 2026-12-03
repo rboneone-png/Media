@@ -35,7 +35,7 @@ private class SubtitleOverlay(
     private val subs: List<Subtitle>,
     private val videoW: Int,
     private val videoH: Int,
-    private val style: SubtitleStyle,
+    private val subStyle: SubtitleStyle,
 ) : BitmapOverlay() {
     private val empty = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
     private var lastText: String? = null
@@ -57,10 +57,10 @@ private class SubtitleOverlay(
     override fun getOverlaySettings(presentationTimeUs: Long) = settings
 
     private fun render(text: String): Bitmap {
-        val textSize = videoH * style.sizeFrac
-        val tf = style.typeface()
+        val textSize = videoH * subStyle.sizeFrac
+        val tf = subStyle.typeface()
         val fill = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = style.textColor; this.textSize = textSize; typeface = tf
+            color = subStyle.textColor; this.textSize = textSize; typeface = tf
         }
         val stroke = TextPaint(fill).apply {
             color = Color.BLACK; this.style = Paint.Style.STROKE; strokeWidth = textSize * 0.15f
@@ -72,16 +72,16 @@ private class SubtitleOverlay(
         val pad = (textSize * 0.3f).toInt()
         val bmp = Bitmap.createBitmap(videoW, minOf(videoH, l2.height + pad * 2), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        if (style.bgAlpha > 0f) {
+        if (subStyle.bgAlpha > 0f) {
             val maxLine = (0 until l2.lineCount).maxOf { l2.getLineWidth(it) }
-            val bg = Paint().apply { color = style.bgColor; alpha = (style.bgAlpha * 255).toInt() }
+            val bg = Paint().apply { color = subStyle.bgColor; alpha = (subStyle.bgAlpha * 255).toInt() }
             c.drawRoundRect(
                 (videoW - maxLine) / 2f - pad, 0f, (videoW + maxLine) / 2f + pad, bmp.height.toFloat(),
                 pad.toFloat(), pad.toFloat(), bg,
             )
         }
         c.translate((videoW - w) / 2f, pad.toFloat())
-        if (style.outline) layout(stroke).draw(c)
+        if (subStyle.outline) layout(stroke).draw(c)
         l2.draw(c)
         return bmp
     }
@@ -105,7 +105,7 @@ class Exporter(private val context: Context) {
         val (w, h) = displaySize(uri)
         val overlay = SubtitleOverlay(subs, w, h, style)
         val item = EditedMediaItem.Builder(MediaItem.fromUri(uri))
-            .setEffects(Effects(ImmutableList.<AudioProcessor>of(), ImmutableList.of(OverlayEffect(ImmutableList.of(overlay)))))
+            .setEffects(Effects(ImmutableList.of<AudioProcessor>(), ImmutableList.of(OverlayEffect(ImmutableList.of(overlay)))))
             .build()
         val out = File(context.cacheDir, "subtitled_${System.currentTimeMillis()}.mp4")
         val t = Transformer.Builder(context)
