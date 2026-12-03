@@ -39,8 +39,14 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun App() {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    var videoUri by remember { mutableStateOf<Uri?>(null) }
-    val subs = remember { mutableStateListOf<Subtitle>() }
+    val saved = remember { ProjectStore.load(ctx) }
+    var videoUri by remember { mutableStateOf(saved.first) }
+    val subs = remember { mutableStateListOf<Subtitle>().apply { addAll(saved.second) } }
+    LaunchedEffect(Unit) {
+        if (saved.first == null && saved.second.isNotEmpty())
+            Toast.makeText(ctx, "已還原字幕；原影片無法存取，請重新選擇影片", Toast.LENGTH_LONG).show()
+    }
+    LaunchedEffect(videoUri, subs.toList()) { ProjectStore.save(ctx, videoUri, subs.toList()) }
     var editing by remember { mutableStateOf<Subtitle?>(null) }
     var posMs by remember { mutableLongStateOf(0L) }
     var exportProgress by remember { mutableIntStateOf(-2) } // -2 = 未匯出
@@ -49,6 +55,7 @@ fun App() {
     var style by remember { mutableStateOf(loadSubtitleStyle(ctx)) }
     LaunchedEffect(style) { style.save(ctx) }
     var showStyle by remember { mutableStateOf(false) }
+    var confirmNew by remember { mutableStateOf(false) }
     val pickFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {
             runCatching {
@@ -76,11 +83,19 @@ fun App() {
         while (exportProgress >= -1) { exportProgress = exporter.progress().takeIf { it >= 0 } ?: exportProgress.coerceAtLeast(0); delay(300) }
     }
 
-    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let { videoUri = it } }
+    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let { u -> ProjectStore.keepAccess(ctx, u); videoUri = u } }
     val saveSrt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-subrip")) { uri ->
         uri?.let { ctx.contentResolver.openOutputStream(it)?.use { o -> o.write(subs.toSrt().toByteArray()) } }
     }
     val current = subs.firstOrNull { posMs >= it.startMs && posMs < it.endMs }
+
+    if (confirmNew) AlertDialog(
+        onDismissRequest = { confirmNew = false },
+        title = { Text("開新專案？") },
+        text = { Text("目前的影片與字幕會被清除。") },
+        confirmButton = { TextButton(onClick = { subs.clear(); videoUri = null; player.clearMediaItems(); confirmNew = false }) { Text("清除") } },
+        dismissButton = { TextButton(onClick = { confirmNew = false }) { Text("取消") } },
+    )
 
     if (showStyle) StyleDialog(
         style, { style = it },
@@ -103,6 +118,7 @@ fun App() {
                 editing = Subtitle(System.nanoTime(), posMs, posMs + 2000, "")
             }) { Text("在此新增字幕") }
             OutlinedButton(onClick = { showStyle = true }) { Text("字幕樣式") }
+            OutlinedButton(onClick = { confirmNew = true }) { Text("新專案") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(enabled = videoUri != null && asrStatus == null, onClick = {
