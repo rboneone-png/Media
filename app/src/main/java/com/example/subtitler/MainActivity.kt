@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @UnstableApi
 @Composable
 fun App() {
@@ -104,7 +104,7 @@ fun App() {
         onClose = { showStyle = false },
     )
 
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
             AndroidView(factory = { PlayerView(it).apply { this.player = player } }, modifier = Modifier.fillMaxSize())
             if (current != null) SubtitleText(
@@ -112,7 +112,7 @@ fun App() {
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp, start = 16.dp, end = 16.dp),
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }) { Text("選擇影片") }
             Button(enabled = videoUri != null, onClick = {
                 player.pause()
@@ -121,7 +121,7 @@ fun App() {
             OutlinedButton(onClick = { showStyle = true }) { Text("字幕樣式") }
             OutlinedButton(onClick = { confirmNew = true }) { Text("新專案") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Button(enabled = videoUri != null && asrStatus == null, onClick = {
                 player.pause()
                 asrStatus = "準備中…"; asrProgress = 0
@@ -164,7 +164,7 @@ fun App() {
                 Text("匯出中… ${exportProgress.coerceAtLeast(0)}%")
                 LinearProgressIndicator(progress = { exportProgress.coerceAtLeast(0) / 100f }, modifier = Modifier.fillMaxWidth())
             }
-            else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = videoUri != null && subs.isNotEmpty(), onClick = {
                     exportProgress = 0
                     exporter.start(videoUri!!, subs.toList(), style) { r ->
