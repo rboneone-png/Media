@@ -46,6 +46,20 @@ fun App() {
     var exportProgress by remember { mutableIntStateOf(-2) } // -2 = 未匯出
     val exporter = remember { Exporter(ctx) }
     val asr = remember { Asr(ctx) }
+    var style by remember { mutableStateOf(SubtitleStyle()) }
+    var showStyle by remember { mutableStateOf(false) }
+    val pickFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let {
+            runCatching {
+                val name = (ctx.contentResolver.query(it, null, null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(c.getColumnIndexOrThrow(android.provider.OpenableColumns.DISPLAY_NAME)) else null
+                } ?: "font.ttf").replace('/', '_')
+                val f = java.io.File(ctx.filesDir, "fonts/$name").apply { parentFile?.mkdirs() }
+                ctx.contentResolver.openInputStream(it)!!.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+                style = style.copy(customFontPath = f.absolutePath)
+            }.onFailure { e -> Toast.makeText(ctx, "匯入字型失敗：${e.message}", Toast.LENGTH_LONG).show() }
+        }
+    }
     val scope = rememberCoroutineScope()
     var lang by remember { mutableStateOf(AsrLang.ZH) }
     var asrStatus by remember { mutableStateOf<String?>(null) }
@@ -67,12 +81,18 @@ fun App() {
     }
     val current = subs.firstOrNull { posMs >= it.startMs && posMs < it.endMs }
 
+    if (showStyle) StyleDialog(
+        style, { style = it },
+        onImportFont = { pickFont.launch(arrayOf("*/*")) },
+        onClose = { showStyle = false },
+    )
+
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
             AndroidView(factory = { PlayerView(it).apply { this.player = player } }, modifier = Modifier.fillMaxSize())
-            if (current != null) Text(
-                current.text, color = Color.White, fontSize = 18.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp, start = 16.dp, end = 16.dp),
+            if (current != null) SubtitleText(
+                current.text, style, refHeight = maxHeight,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp, start = 16.dp, end = 16.dp),
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -81,6 +101,7 @@ fun App() {
                 player.pause()
                 editing = Subtitle(System.nanoTime(), posMs, posMs + 2000, "")
             }) { Text("在此新增字幕") }
+            OutlinedButton(onClick = { showStyle = true }) { Text("字幕樣式") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(enabled = videoUri != null && asrStatus == null, onClick = {
@@ -128,7 +149,7 @@ fun App() {
             else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = videoUri != null && subs.isNotEmpty(), onClick = {
                     exportProgress = 0
-                    exporter.start(videoUri!!, subs.toList()) { r ->
+                    exporter.start(videoUri!!, subs.toList(), style) { r ->
                         exportProgress = -2
                         Toast.makeText(ctx, r.fold({ "已儲存到 Movies/Subtitler" }, { "匯出失敗：${it.message}" }), Toast.LENGTH_LONG).show()
                     }

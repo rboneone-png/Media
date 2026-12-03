@@ -35,6 +35,7 @@ private class SubtitleOverlay(
     private val subs: List<Subtitle>,
     private val videoW: Int,
     private val videoH: Int,
+    private val style: SubtitleStyle,
 ) : BitmapOverlay() {
     private val empty = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
     private var lastText: String? = null
@@ -56,24 +57,31 @@ private class SubtitleOverlay(
     override fun getOverlaySettings(presentationTimeUs: Long) = settings
 
     private fun render(text: String): Bitmap {
-        val textSize = videoH * 0.05f
+        val textSize = videoH * style.sizeFrac
+        val tf = style.typeface()
         val fill = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE; this.textSize = textSize
-            isFakeBoldText = true
+            color = style.textColor; this.textSize = textSize; typeface = tf
         }
         val stroke = TextPaint(fill).apply {
-            color = Color.BLACK; style = Paint.Style.STROKE; strokeWidth = textSize * 0.15f
+            color = Color.BLACK; this.style = Paint.Style.STROKE; strokeWidth = textSize * 0.15f
         }
         val w = (videoW * 0.9f).toInt()
         fun layout(p: TextPaint) = StaticLayout.Builder.obtain(text, 0, text.length, p, w)
             .setAlignment(Layout.Alignment.ALIGN_CENTER).build()
-        val l1 = layout(stroke)
         val l2 = layout(fill)
         val pad = (textSize * 0.3f).toInt()
-        val bmp = Bitmap.createBitmap(videoW, minOf(videoH, l1.height + pad * 2), Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(videoW, minOf(videoH, l2.height + pad * 2), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
+        if (style.bgAlpha > 0f) {
+            val maxLine = (0 until l2.lineCount).maxOf { l2.getLineWidth(it) }
+            val bg = Paint().apply { color = style.bgColor; alpha = (style.bgAlpha * 255).toInt() }
+            c.drawRoundRect(
+                (videoW - maxLine) / 2f - pad, 0f, (videoW + maxLine) / 2f + pad, bmp.height.toFloat(),
+                pad.toFloat(), pad.toFloat(), bg,
+            )
+        }
         c.translate((videoW - w) / 2f, pad.toFloat())
-        l1.draw(c)
+        if (style.outline) layout(stroke).draw(c)
         l2.draw(c)
         return bmp
     }
@@ -93,9 +101,9 @@ class Exporter(private val context: Context) {
     fun cancel() { transformer?.cancel(); transformer = null }
 
     /** 需在主執行緒呼叫。 */
-    fun start(uri: Uri, subs: List<Subtitle>, onDone: (Result<Uri>) -> Unit) {
+    fun start(uri: Uri, subs: List<Subtitle>, style: SubtitleStyle, onDone: (Result<Uri>) -> Unit) {
         val (w, h) = displaySize(uri)
-        val overlay = SubtitleOverlay(subs, w, h)
+        val overlay = SubtitleOverlay(subs, w, h, style)
         val item = EditedMediaItem.Builder(MediaItem.fromUri(uri))
             .setEffects(Effects(ImmutableList.<AudioProcessor>of(), ImmutableList.of(OverlayEffect(ImmutableList.of(overlay)))))
             .build()

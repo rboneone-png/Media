@@ -20,6 +20,12 @@ enum class AsrLang(val label: String, val modelName: String, val spaced: Boolean
     EN("English", "vosk-model-small-en-us-0.15", true),
 }
 
+private val hansToHant: android.icu.text.Transliterator? =
+    runCatching { android.icu.text.Transliterator.getInstance("Hans-Hant") }.getOrNull()
+
+/** 簡體轉繁體（逐字轉換；系統不支援時原樣回傳）。 */
+fun String.toTraditional(): String = hansToHant?.transliterate(this) ?: this
+
 /** 離線語音辨識（Vosk）。首次使用會下載約 40–50 MB 的模型。 */
 class Asr(private val context: Context) {
     private val target = 16000
@@ -71,7 +77,8 @@ class Asr(private val context: Context) {
         while (i < words.length()) {
             val end = minOf(i + maxWords, words.length())
             val chunk = (i until end).map { words.getJSONObject(it) }
-            val text = chunk.joinToString(if (lang.spaced) " " else "") { it.getString("word") }
+            val raw = chunk.joinToString(if (lang.spaced) " " else "") { it.getString("word") }
+            val text = if (lang == AsrLang.ZH) raw.toTraditional() else raw
             res += Subtitle(
                 System.nanoTime() + res.size,
                 (chunk.first().getDouble("start") * 1000).toLong(),
