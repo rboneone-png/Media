@@ -1,7 +1,12 @@
 name: Release
 on:
   push:
-    tags: ["v*"]   # 例如 v1.0.0
+    tags: ["v*", "V*"]   # 例如 v1.0.0
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "已存在的標籤，例如 V1.0.0"
+        required: true
 permissions:
   contents: write
 jobs:
@@ -9,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
@@ -27,10 +34,12 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VERSION="${TAG#[vV]}"
           gradle assembleRelease --no-daemon -PversionName="$VERSION" -PversionCode="$GITHUB_RUN_NUMBER"
           mv app/build/outputs/apk/release/*.apk "Subtitler-$VERSION.apk"
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
           files: Subtitler-*.apk
           generate_release_notes: true
