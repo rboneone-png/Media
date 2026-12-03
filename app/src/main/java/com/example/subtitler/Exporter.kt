@@ -16,7 +16,9 @@ import android.text.TextPaint
 import androidx.media3.common.MediaItem
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.Effect
 import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.TextureOverlay
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.OverlaySettings
 import androidx.media3.transformer.Composition
@@ -26,7 +28,6 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
-import com.google.common.collect.ImmutableList
 import java.io.File
 
 /** 依播放時間回傳對應字幕點陣圖，由 Transformer 燒錄進影片。 */
@@ -105,7 +106,7 @@ class Exporter(private val context: Context) {
         val (w, h) = displaySize(uri)
         val overlay = SubtitleOverlay(subs, w, h, style)
         val item = EditedMediaItem.Builder(MediaItem.fromUri(uri))
-            .setEffects(Effects(ImmutableList.of<AudioProcessor>(), ImmutableList.of(OverlayEffect(ImmutableList.of(overlay)))))
+            .setEffects(Effects(listOf<AudioProcessor>(), listOf<Effect>(OverlayEffect(listOf<TextureOverlay>(overlay)))))
             .build()
         val out = File(context.cacheDir, "subtitled_${System.currentTimeMillis()}.mp4")
         val t = Transformer.Builder(context)
