@@ -1,0 +1,144 @@
+package com.example.subtitler
+
+import android.net.Uri
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.delay
+
+@UnstableApi
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { MaterialTheme { Surface(Modifier.fillMaxSize()) { App() } } }
+    }
+}
+
+@UnstableApi
+@Composable
+fun App() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var videoUri by remember { mutableStateOf<Uri?>(null) }
+    val subs = remember { mutableStateListOf<Subtitle>() }
+    var editing by remember { mutableStateOf<Subtitle?>(null) }
+    var posMs by remember { mutableLongStateOf(0L) }
+    var exportProgress by remember { mutableIntStateOf(-2) } // -2 = 未匯出
+    val exporter = remember { Exporter(ctx) }
+
+    val player = remember { ExoPlayer.Builder(ctx).build() }
+    DisposableEffect(Unit) { onDispose { player.release(); exporter.cancel() } }
+    LaunchedEffect(videoUri) {
+        videoUri?.let { player.setMediaItem(MediaItem.fromUri(it)); player.prepare() }
+    }
+    LaunchedEffect(Unit) { while (true) { posMs = player.currentPosition; delay(100) } }
+    LaunchedEffect(exportProgress >= -1) {
+        while (exportProgress >= -1) { exportProgress = exporter.progress().takeIf { it >= 0 } ?: exportProgress.coerceAtLeast(0); delay(300) }
+    }
+
+    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let { videoUri = it } }
+    val saveSrt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-subrip")) { uri ->
+        uri?.let { ctx.contentResolver.openOutputStream(it)?.use { o -> o.write(subs.toSrt().toByteArray()) } }
+    }
+    val current = subs.firstOrNull { posMs >= it.startMs && posMs < it.endMs }
+
+    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+            AndroidView(factory = { PlayerView(it).apply { this.player = player } }, modifier = Modifier.fillMaxSize())
+            if (current != null) Text(
+                current.text, color = Color.White, fontSize = 18.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp, start = 16.dp, end = 16.dp),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }) { Text("選擇影片") }
+            Button(enabled = videoUri != null, onClick = {
+                player.pause()
+                editing = Subtitle(System.nanoTime(), posMs, posMs + 2000, "")
+            }) { Text("在此新增字幕") }
+        }
+        Text("目前位置 ${formatTime(posMs)}", style = MaterialTheme.typography.labelMedium)
+
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            items(subs.sortedBy { it.startMs }, key = { it.id }) { s ->
+                Card(Modifier.fillMaxWidth(), onClick = { player.seekTo(s.startMs); editing = s }) {
+                    Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${formatTime(s.startMs)} → ${formatTime(s.endMs)}", style = MaterialTheme.typography.labelSmall)
+                            Text(s.text)
+                        }
+                        TextButton(onClick = { subs.remove(s) }) { Text("刪除") }
+                    }
+                }
+            }
+        }
+
+        when {
+            exportProgress >= -1 -> Column {
+                Text("匯出中… ${exportProgress.coerceAtLeast(0)}%")
+                LinearProgressIndicator(progress = { exportProgress.coerceAtLeast(0) / 100f }, modifier = Modifier.fillMaxWidth())
+            }
+            else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = videoUri != null && subs.isNotEmpty(), onClick = {
+                    exportProgress = 0
+                    exporter.start(videoUri!!, subs.toList()) { r ->
+                        exportProgress = -2
+                        Toast.makeText(ctx, r.fold({ "已儲存到 Movies/Subtitler" }, { "匯出失敗：${it.message}" }), Toast.LENGTH_LONG).show()
+                    }
+                }) { Text("匯出影片（燒錄字幕）") }
+                OutlinedButton(enabled = subs.isNotEmpty(), onClick = { saveSrt.launch("subtitles.srt") }) { Text("匯出 SRT") }
+            }
+        }
+    }
+
+    editing?.let { s ->
+        var text by remember(s.id) { mutableStateOf(s.text) }
+        var start by remember(s.id) { mutableLongStateOf(s.startMs) }
+        var end by remember(s.id) { mutableLongStateOf(s.endMs) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("字幕") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(text, { text = it }, label = { Text("內容") })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("開始 ${formatTime(start)}", Modifier.weight(1f))
+                        TextButton(onClick = { start = posMs }) { Text("設為目前") }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("結束 ${formatTime(end)}", Modifier.weight(1f))
+                        TextButton(onClick = { end = posMs }) { Text("設為目前") }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = text.isNotBlank() && end > start, onClick = {
+                    val n = s.copy(text = text.trim(), startMs = start, endMs = end)
+                    val i = subs.indexOfFirst { it.id == s.id }
+                    if (i >= 0) subs[i] = n else subs.add(n)
+                    editing = null
+                }) { Text("儲存") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("取消") } },
+        )
+    }
+}
