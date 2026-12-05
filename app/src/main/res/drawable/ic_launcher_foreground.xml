@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 白色螢幕，中間挖空一個播放三角形 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M30,24 H78 A6,6 0 0 1 84,30 V58 A6,6 0 0 1 78,64 H30 A6,6 0 0 1 24,58 V30 A6,6 0 0 1 30,24 Z M47,34 L47,54 L63,44 Z" />
+    <!-- 兩行黃色字幕條 -->
+    <path
+        android:fillColor="#FACC15"
+        android:pathData="M32,71 H76 A2,2 0 0 1 78,73 V73 A2,2 0 0 1 76,75 H32 A2,2 0 0 1 30,73 V73 A2,2 0 0 1 32,71 Z" />
+    <path
+        android:fillColor="#FACC15"
+        android:pathData="M40,78 H68 A2,2 0 0 1 70,80 V80 A2,2 0 0 1 68,82 H40 A2,2 0 0 1 38,80 V80 A2,2 0 0 1 40,78 Z" />
+</vector>
